@@ -1,27 +1,20 @@
 -- TIMBÓ Agenda · Personal visible para educadores en solo lectura.
--- Ejecutar una vez en Supabase (SQL Editor). No cambia ningún permiso de escritura:
--- la planilla la sigue modificando solo Dirección.
+-- Ya aplicado en Supabase el 09/12/2026 (migración personal_lectura_educadores). Queda aquí como referencia.
+-- No cambia ningún permiso de escritura: la planilla la sigue modificando solo Dirección.
 
--- 1) Nombres de los funcionarios: los puede leer cualquier integrante activo del centro.
-create policy "personal_lectura_equipo" on public.funcionarios
+-- 1) Nombres de funcionarios: lectura para cualquier integrante activo del centro.
+create policy func_lectura_equipo on public.funcionarios
   for select to authenticated
-  using (exists (
-    select 1 from public.user_roles ur
-    where ur.user_id = auth.uid() and ur.centro_id = funcionarios.centro_id and ur.activo
-  ));
+  using (public.is_member(auth.uid(), centro_id));
 
--- 2) Planilla de turnos: vista de lectura SIN el motivo de la ausencia ni las notas.
---    (Solo dice si la persona viene o no; "licencia", "certificación médica", etc. quedan para Dirección.)
-create or replace view public.turnos_personal_lectura as
+-- 2) Planilla de turnos: vista de lectura sin motivo de ausencia ni notas.
+create view public.turnos_personal_lectura as
   select t.id, t.centro_id, t.fecha, t.turno, t.funcionario_id,
          (t.ausencia is not null) as ausente, t.cubre_a, t.horario
   from public.turnos_personal t
-  where exists (
-    select 1 from public.user_roles ur
-    where ur.user_id = auth.uid() and ur.centro_id = t.centro_id and ur.activo
-  );
+  where public.is_member(auth.uid(), t.centro_id);
 
-revoke all on public.turnos_personal_lectura from anon, authenticated;
+revoke all on public.turnos_personal_lectura from public, anon, authenticated;
 grant select on public.turnos_personal_lectura to authenticated;
 
 -- notas_personal y registro_personal no se tocan: siguen siendo solo de Dirección.
